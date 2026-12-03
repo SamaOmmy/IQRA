@@ -288,7 +288,8 @@ class AppShellState extends State<AppShell> with WindowListener, SingleTickerPro
 
   Widget _mobile() {
     final c = context.c;
-    const tabs = [Section.today, Section.read, Section.listen, Section.discover, Section.library];
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final animate = _store.motion && !MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       backgroundColor: c.bg,
       body: Stack(children: [
@@ -299,53 +300,127 @@ class AppShellState extends State<AppShell> with WindowListener, SingleTickerPro
           bottom: 0,
           child: ValueListenableBuilder<int>(
             valueListenable: readerOpen,
-            builder: (context, open, child) => IgnorePointer(
-              ignoring: open > 0,
-              child: AnimatedSlide(offset: open > 0 ? const Offset(0, 1.2) : Offset.zero, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic, child: child),
-            ),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (_section != Section.today) const UpdateBanner(),
-            const MiniPlayer(),
-            Glass(
-              blur: 30,
-              opacity: 0.86,
-              child: Container(
-                decoration: BoxDecoration(border: Border(top: BorderSide(color: c.separator, width: 0.6))),
-                child: SafeArea(
-                  top: false,
-                  child: SizedBox(
-                    height: 58,
-                    child: Row(children: [
-                      for (final s in tabs)
-                        Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => go(s),
-                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 180),
-                                child: Icon(
-                                  _section == s ? _meta[s]!.$3 : _meta[s]!.$2,
-                                  key: ValueKey(_section == s),
-                                  size: 25,
-                                  color: _section == s ? c.accent : c.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(_meta[s]!.$1, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: _section == s ? c.accent : c.textSecondary)),
-                            ]),
-                          ),
-                        ),
-                    ]),
+            builder: (context, open, child) {
+              final hidden = open > 0 || keyboardOpen;
+              return IgnorePointer(
+                ignoring: hidden,
+                child: ExcludeFocus(
+                  excluding: hidden,
+                  child: ExcludeSemantics(
+                    excluding: hidden,
+                    child: AnimatedSlide(
+                      offset: hidden ? const Offset(0, 1.2) : Offset.zero,
+                      duration: animate && !keyboardOpen ? const Duration(milliseconds: 260) : Duration.zero,
+                      curve: Curves.easeOutCubic,
+                      child: child,
+                    ),
                   ),
+                ),
+              );
+            },
+            child: SafeArea(
+              top: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    if (_section != Section.today) const UpdateBanner(),
+                    const MiniPlayer(),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                      child: _FloatingTabs(current: _section, onSelect: go, animate: animate),
+                    ),
+                  ]),
                 ),
               ),
             ),
-          ]),
           ),
         ),
         Positioned.fill(child: QuickAccess(onSearch: () => go(Section.search), onHome: () => go(Section.today), onSettings: () => go(Section.settings))),
       ]),
+    );
+  }
+}
+
+class _FloatingTabs extends StatelessWidget {
+  const _FloatingTabs({required this.current, required this.onSelect, required this.animate});
+
+  static const _tabs = [Section.today, Section.read, Section.listen, Section.discover, Section.library];
+
+  final Section current;
+  final ValueChanged<Section> onSelect;
+  final bool animate;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = context.c.accent;
+    final highlight = Color.lerp(accent, Colors.white, 0.68)!;
+    final surface = Color.alphaBlend(accent.withValues(alpha: 0.18), const Color(0xFF151C25));
+    final shape = StadiumBorder(side: BorderSide(color: Colors.white.withValues(alpha: 0.14)));
+    final duration = animate ? const Duration(milliseconds: 180) : Duration.zero;
+    final labelSize = MediaQuery.textScalerOf(context).scale(10.5);
+
+    return Material(
+      color: surface,
+      elevation: 9,
+      shadowColor: Colors.black54,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        height: 52 + labelSize,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(children: [
+            for (final section in _tabs)
+              Expanded(
+                child: Semantics(
+                  label: _meta[section]!.$1,
+                  selected: section == current,
+                  button: true,
+                  excludeSemantics: true,
+                  onTap: () => onSelect(section),
+                  child: InkWell(
+                    onTap: () => onSelect(section),
+                    borderRadius: BorderRadius.circular(24),
+                    splashColor: highlight.withValues(alpha: 0.18),
+                    focusColor: highlight.withValues(alpha: 0.16),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      AnimatedContainer(
+                        duration: duration,
+                        width: 38,
+                        height: 29,
+                        decoration: BoxDecoration(
+                          color: section == current ? highlight.withValues(alpha: 0.20) : Colors.transparent,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Icon(
+                          section == current ? _meta[section]!.$3 : _meta[section]!.$2,
+                          color: section == current ? highlight : Colors.white70,
+                          size: 21,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Text(
+                          _meta[section]!.$1,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            height: 1.15,
+                            fontWeight: section == current ? FontWeight.w700 : FontWeight.w500,
+                            color: section == current ? highlight : Colors.white70,
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      ),
     );
   }
 }

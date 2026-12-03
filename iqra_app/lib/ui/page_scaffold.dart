@@ -41,6 +41,9 @@ class _LargePageState extends State<LargePage> {
     final slivers = widget.slivers, bottomPadding = widget.bottomPadding, maxWidth = widget.maxWidth;
     final c = context.c;
     final canPop = Navigator.of(context).canPop();
+    final compactShell = AppShell.of(context) != null && MediaQuery.sizeOf(context).width < 860;
+    // Keep the final item reachable above the floating tabs and mini player.
+    final footerClearance = compactShell ? 8.0 + MediaQuery.paddingOf(context).bottom : 0.0;
     return Scaffold(
       backgroundColor: c.bg,
       body: Center(
@@ -63,8 +66,8 @@ class _LargePageState extends State<LargePage> {
                         icon: Icon(Icons.search_rounded, color: c.accent),
                         tooltip: 'Search',
                       ),
-                    if (!canPop && AppShell.of(context) != null && MediaQuery.of(context).size.width < 860) const ThemeToggleButton(color: null, size: 22),
-                    if (!canPop && AppShell.of(context) != null && MediaQuery.of(context).size.width < 860)
+                    if (!canPop && compactShell) const ThemeToggleButton(color: null, size: 22),
+                    if (!canPop && compactShell)
                       IconButton(
                         onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
                         icon: Icon(Icons.settings_rounded, color: c.accent),
@@ -77,7 +80,7 @@ class _LargePageState extends State<LargePage> {
                 ),
               ),
               ...slivers,
-              SliverToBoxAdapter(child: SizedBox(height: bottomPadding)),
+              SliverToBoxAdapter(child: SizedBox(height: bottomPadding + footerClearance)),
             ],
           ),
         ),
